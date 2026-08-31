@@ -11,7 +11,8 @@ const pageConfig: PageConfig = {
   // Links shown at the header of your status page, could set `highlight` to `true`
   links: [
     { link: 'https://github.com', label: 'GitHub' },
-    { link: 'https://blog.hn3.top/', label: 'Blog' },
+    { link: 'https://book.hn3.top', label: 'CampusTao' },
+    { link: 'https://me.hn3.top', label: 'Blog' },
     { link: 'mailto:jlh83304@gmail.com', label: 'Email Me', highlight: true },
   ],
 }
@@ -34,6 +35,7 @@ const workerConfig: WorkerConfig = {
       name: 'Status',
       method: 'GET',
       target: 'https://status.hn3.top',
+      statusPageLink: 'https://status.hn3.top',
       expectedCodes: [200],
       timeout: 10000,
     },
@@ -120,25 +122,7 @@ const workerConfig: WorkerConfig = {
 // Also, related downtime notifications will be skipped (if any)
 // Of course, you can leave it empty if you don't need this feature
 
-// const maintenances: MaintenanceConfig[] = []
-
-const maintenances: MaintenanceConfig[] = [
-  {
-    // [Optional] Monitor IDs to be affected by this maintenance
-    monitors: ['foo_monitor', 'bar_monitor'],
-    // [Optional] default to "Scheduled Maintenance" if not specified
-    title: 'Test Maintenance',
-    // Description of the maintenance, will be shown at status page
-    body: 'This is a test maintenance, server software upgrade',
-    // Start time of the maintenance, in UNIX timestamp or ISO 8601 format
-    start: '2020-01-01T00:00:00+08:00',
-    // [Optional] end time of the maintenance, in UNIX timestamp or ISO 8601 format
-    // if not specified, the maintenance will be considered as on-going
-    end: '2050-01-01T00:00:00+08:00',
-    // [Optional] color of the maintenance alert at status page, default to "yellow"
-    color: 'blue',
-  },
-]
+const maintenances: MaintenanceConfig[] = []
 
 // Don't edit this line
 export { maintenances, pageConfig, workerConfig }
