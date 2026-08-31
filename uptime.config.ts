@@ -80,6 +80,26 @@ const workerConfig: WorkerConfig = {
       expectedCodes: [200],
       timeout: 10000,
     },
+    // CampusTao Service
+    {
+      id: 'campustao_monitor',
+      name: 'CampusTao',
+      method: 'GET',
+      target: 'https://book.hn3.top',
+      statusPageLink: 'https://book.hn3.top',
+      expectedCodes: [200],
+      timeout: 10000,
+    },
+    // Blog Service
+    {
+      id: 'blog_monitor',
+      name: 'Blog',
+      method: 'GET',
+      target: 'https://me.hn3.top',
+      statusPageLink: 'https://me.hn3.top',
+      expectedCodes: [200],
+      timeout: 10000,
+    },
   ],
   // [Optional] Notification settings
   notification: {
