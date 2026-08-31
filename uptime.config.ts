@@ -67,6 +67,56 @@ const workerConfig: WorkerConfig = {
       statusPageLink: 'https://example.com',
       timeout: 5000,
     },
+    // IMG Service
+    {
+      id: 'img_monitor',
+      name: 'IMG',
+      method: 'GET',
+      target: 'https://img.hn3.top',
+      statusPageLink: 'https://img.hn3.top',
+      expectedCodes: [200],
+      timeout: 10000,
+    },
+    // MakerStudio Service
+    {
+      id: 'makerstudio_monitor',
+      name: 'MakerStudio',
+      method: 'GET',
+      target: 'https://hn3.top',
+      statusPageLink: 'https://hn3.top',
+      expectedCodes: [200],
+      timeout: 10000,
+    },
+    // HWeather Service
+    {
+      id: 'hweather_monitor',
+      name: 'HWeather',
+      method: 'GET',
+      target: 'https://weather.hn3.top',
+      statusPageLink: 'https://weather.hn3.top',
+      expectedCodes: [200],
+      timeout: 10000,
+    },
+    // HNCloud Drive Service
+    {
+      id: 'hncloud_monitor',
+      name: 'HNCloud Drive',
+      method: 'GET',
+      target: 'https://hn13.qzz.io',
+      statusPageLink: 'https://hn13.qzz.io',
+      expectedCodes: [200],
+      timeout: 10000,
+    },
+    // Komari Service
+    {
+      id: 'komari_monitor',
+      name: 'Komari',
+      method: 'GET',
+      target: 'https://jk.hn3.top',
+      statusPageLink: 'https://jk.hn3.top',
+      expectedCodes: [200],
+      timeout: 10000,
+    },
   ],
   // [Optional] Notification settings
   notification: {
