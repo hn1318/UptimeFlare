@@ -13,6 +13,20 @@ const pageConfig: PageConfig = {
     { link: 'https://github.com', label: 'GitHub' },
     { link: 'mailto:jlh83304@gmail.com', label: 'Email Me', highlight: true },
   ],
+  // Group monitors by visibility on the status page.
+  // - Monitors with a clickable `statusPageLink` → `Public`
+  // - Monitors without one (not clickable to jump) → `Private`
+  group: {
+    '🌐 Public': [
+      'makerstudio_monitor',
+      'hweather_monitor',
+      'hncloud_monitor',
+      'komari_monitor',
+      'campustao_monitor',
+      'blog_monitor',
+    ],
+    '🔒 Private': ['img_monitor', 'status_monitor', 'ai_api_monitor'],
+  },
 }
 
 const workerConfig: WorkerConfig = {

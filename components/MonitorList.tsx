@@ -1,5 +1,6 @@
 import { MonitorState, MonitorTarget } from '@/types/config'
-import { Accordion, Card, Center, Text } from '@mantine/core'
+import { Accordion, Badge, Box, Card, Center, Group, Text } from '@mantine/core'
+import { IconLock, IconGlobe, IconFolder } from '@tabler/icons-react'
 import MonitorDetail from './MonitorDetail'
 import { pageConfig } from '@/uptime.config'
 import { useEffect, useState } from 'react'
@@ -19,15 +20,42 @@ function countDownCount(state: MonitorState, ids: string[]) {
   return downCount
 }
 
-function getStatusTextColor(state: MonitorState, ids: string[]) {
-  let downCount = countDownCount(state, ids)
-  if (downCount === 0) {
-    return '#059669'
-  } else if (downCount === ids.length) {
-    return '#df484a'
-  } else {
-    return '#f29030'
+// Map a group name to a representative icon (falls back gracefully to a folder icon)
+function getGroupIcon(groupName: string) {
+  const lower = groupName.toLowerCase()
+  if (lower.includes('public') || lower.includes('pub')) {
+    return <IconGlobe style={{ width: '1.05em', height: '1.05em' }} />
   }
+  if (lower.includes('private') || lower.includes('priv')) {
+    return <IconLock style={{ width: '1.05em', height: '1.05em' }} />
+  }
+  return <IconFolder style={{ width: '1.05em', height: '1.05em' }} />
+}
+
+function getGroupAccent(groupName: string) {
+  const lower = groupName.toLowerCase()
+  if (lower.includes('public') || lower.includes('pub')) {
+    return '#0b7285'
+  }
+  if (lower.includes('private') || lower.includes('priv')) {
+    return '#5f3dc4'
+  }
+  return '#495057'
+}
+
+// Strip a leading emoji/decoration from a group name, e.g. "🔒 Private" -> "Private"
+function stripGroupDecoration(groupName: string) {
+  return groupName.replace(/^[^\u4e00-\u9fa5\w]+\s*/, '')
+}
+
+// Use the translated label for the well-known public/private groups,
+// any other custom group name is displayed as-is
+function getGroupLabel(groupName: string, t: (key: string) => string) {
+  const stripped = stripGroupDecoration(groupName)
+  const lower = stripped.toLowerCase()
+  if (lower === 'public') return t('Public')
+  if (lower === 'private') return t('Private')
+  return stripped
 }
 
 export default function MonitorList({
@@ -58,49 +86,72 @@ export default function MonitorList({
       <Accordion
         multiple
         defaultValue={Object.keys(group)}
-        variant="contained"
+        variant="separated"
         value={expandedGroups}
         onChange={(values) => setExpandedGroups(values)}
+        chevronPosition="right"
+        styles={{
+          item: { border: 'none' },
+          control: { borderRadius: '10px' },
+          chevron: { color: '#adb5bd' },
+        }}
       >
-        {Object.keys(group).map((groupName) => (
-          <Accordion.Item key={groupName} value={groupName}>
-            <Accordion.Control>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  width: '100%',
-                  alignItems: 'center',
-                }}
-              >
-                <div>{groupName}</div>
-                <Text
-                  fw={500}
-                  style={{
-                    display: 'inline',
-                    paddingRight: '5px',
-                    color: getStatusTextColor(state, group[groupName]),
-                  }}
-                >
-                  {group[groupName].length - countDownCount(state, group[groupName])}/
-                  {group[groupName].length} {t('Operational')}
-                </Text>
-              </div>
-            </Accordion.Control>
-            <Accordion.Panel>
-              {monitors
-                .filter((monitor) => group[groupName].includes(monitor.id))
-                .sort((a, b) => group[groupName].indexOf(a.id) - group[groupName].indexOf(b.id))
-                .map((monitor) => (
-                  <div key={monitor.id}>
-                    <Card.Section ml="xs" mr="xs">
-                      <MonitorDetail monitor={monitor} state={state} />
-                    </Card.Section>
-                  </div>
-                ))}
-            </Accordion.Panel>
-          </Accordion.Item>
-        ))}
+        {Object.keys(group).map((groupName) => {
+          const ids = group[groupName]
+          const downCount = countDownCount(state, ids)
+          const upCount = ids.length - downCount
+          const groupAccent = getGroupAccent(groupName)
+
+          return (
+            <Accordion.Item key={groupName} value={groupName}>
+              <Accordion.Control>
+                <Group justify="space-between" wrap="nowrap" gap="xs">
+                  <Group gap="xs" wrap="nowrap" style={{ overflow: 'hidden' }}>
+                    <Box
+                      style={{
+                        color: groupAccent,
+                        display: 'inline-flex',
+                        flexShrink: 0,
+                        alignItems: 'center',
+                      }}
+                    >
+                      {getGroupIcon(groupName)}
+                    </Box>
+                    <Text fw={600} style={{ whiteSpace: 'nowrap' }}>
+                      {getGroupLabel(groupName, t)}
+                    </Text>
+                  </Group>
+
+                  {downCount === 0 ? (
+                    <Badge variant="light" color="green" size="sm" radius="xl" fw={600}>
+                      {upCount}/{ids.length} {t('Operational')}
+                    </Badge>
+                  ) : upCount === 0 ? (
+                    <Badge variant="filled" color="red" size="sm" radius="xl" fw={600}>
+                      0/{ids.length} {t('Operational')}
+                    </Badge>
+                  ) : (
+                    <Badge variant="light" color="orange" size="sm" radius="xl" fw={600}>
+                      {upCount}/{ids.length} {t('Operational')}
+                    </Badge>
+                  )}
+                </Group>
+              </Accordion.Control>
+              <Accordion.Panel>
+                {monitors
+                  .filter((monitor) => ids.includes(monitor.id))
+                  .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))
+                  .map((monitor) => (
+                    <div key={monitor.id}>
+                      <Card.Section ml="xs" mr="xs">
+                        <MonitorDetail monitor={monitor} state={state} />
+                      </Card.Section>
+                    </div>
+                  ))}
+              </Accordion.Panel>
+            </Accordion.Item>
+          )
+        })}
       </Accordion>
     )
   } else {
