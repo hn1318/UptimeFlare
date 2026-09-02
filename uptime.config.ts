@@ -33,7 +33,6 @@ const workerConfig: WorkerConfig = {
       name: 'Status',
       method: 'GET',
       target: 'https://status.hn3.top',
-      statusPageLink: 'https://status.hn3.top',
       expectedCodes: [200],
       timeout: 10000,
     },
@@ -94,6 +93,15 @@ const workerConfig: WorkerConfig = {
       method: 'GET',
       target: 'https://me.hn3.top',
       statusPageLink: 'https://me.hn3.top',
+      expectedCodes: [200],
+      timeout: 10000,
+    },
+        // AI Service
+    {
+      id: 'ai_api_monitor',
+      name: 'AI',
+      method: 'GET',
+      target: 'https://chat.api.hn3.top',
       expectedCodes: [200],
       timeout: 10000,
     },
