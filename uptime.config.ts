@@ -111,14 +111,6 @@ const workerConfig: WorkerConfig = {
       timeout: 10000,
     },
         // AI Service
-    {
-      id: 'ai_api_monitor',
-      name: 'AI',
-      method: 'GET',
-      target: 'https://chat.api.hn3.top',
-      expectedCodes: [200],
-      timeout: 10000,
-    },
   ],
   // [Optional] Notification settings
   notification: {
