@@ -25,7 +25,7 @@ const pageConfig: PageConfig = {
       'campustao_monitor',
       'blog_monitor',
     ],
-    '🔒 Private': ['img_monitor', 'status_monitor', 'ai_api_monitor'],
+    '🔒 Private': ['img_monitor', 'status_monitor'],
   },
 }
 
