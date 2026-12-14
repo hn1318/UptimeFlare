@@ -25,7 +25,7 @@ const pageConfig: PageConfig = {
       'campustao_monitor',
       'blog_monitor',
     ],
-    '🔒 Private': ['img_monitor', 'status_monitor', 'ai_api_monitor'],
+    '🔒 Private': ['img_monitor', 'status_monitor'],
   },
 }
 
@@ -111,14 +111,6 @@ const workerConfig: WorkerConfig = {
       timeout: 10000,
     },
         // AI Service
-    {
-      id: 'ai_api_monitor',
-      name: 'AI',
-      method: 'GET',
-      target: 'https://chat.api.hn3.top',
-      expectedCodes: [200],
-      timeout: 10000,
-    },
   ],
   // [Optional] Notification settings
   notification: {
