@@ -4,6 +4,14 @@ import { workerConfig } from '../../uptime.config'
 import { doMonitor, getStatus } from './monitor'
 import { formatAndNotify, getWorkerLocation } from './util'
 import { CompactedMonitorStateWrapper, getFromStore, setToStore } from './store'
+import {
+  getNotificationSettings,
+  getWorkerSettings,
+  listMonitors,
+  monitorRowToTarget,
+  upsertAutoIncident,
+} from '../../lib/models'
+import { ensureSeeded } from '../../lib/seed'
 import pLimit from 'p-limit'
 
 export interface Env {
@@ -15,6 +23,21 @@ const Worker = {
   async scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
     const workerLocation = (await getWorkerLocation()) || 'ERROR'
     console.log(`Running scheduled event on ${workerLocation}...`)
+
+    // Make sure the database has been migrated from uptime.config.ts
+    await ensureSeeded(env)
+
+    const [monitorRows, notification, workerSettings] = await Promise.all([
+      listMonitors(env, { onlyEnabled: true }),
+      getNotificationSettings(env),
+      getWorkerSettings(env),
+    ])
+    const monitors: MonitorTarget[] = monitorRows.map(monitorRowToTarget)
+
+    if (monitors.length === 0) {
+      console.log('No enabled monitors configured, nothing to do.')
+      return
+    }
 
     // Create a wrapped MonitorState from stored compacted state
     const state = new CompactedMonitorStateWrapper(await getFromStore(env, 'state'))
@@ -30,7 +53,7 @@ const Worker = {
     let checkQueue: Promise<CheckResult>[] = []
     let checkResult: Record<string, CheckResult> = {};
     const limit = pLimit(5);
-    for (const monitor of workerConfig.monitors) {
+    for (const monitor of monitors) {
       checkQueue.push(limit(() => doMonitor(monitor, workerLocation, env)))
     }
     for (const result of await Promise.all(checkQueue)) {
@@ -38,7 +61,7 @@ const Worker = {
     }
 
     // Update each monitor's state based on check results
-    for (const monitor of workerConfig.monitors) {
+    for (const monitor of monitors) {
       console.log(`Processing monitor result: ${monitor.name} (${monitor.id})`)
 
       let monitorStatusChanged = false
@@ -72,15 +95,23 @@ const Worker = {
           try {
             if (
               // grace period not set OR ...
-              workerConfig.notification?.gracePeriod === undefined ||
+              notification.gracePeriod === undefined ||
               // only when we have sent a notification for DOWN status, we will send a notification for UP status (within 30 seconds of possible drift)
               currentTimeSecond - lastIncident.start[0] >=
-                (workerConfig.notification.gracePeriod + 1) * 60 - 30
+                (notification.gracePeriod + 1) * 60 - 30
             ) {
-              await formatAndNotify(monitor, true, lastIncident.start[0], currentTimeSecond, 'OK')
+              await formatAndNotify(
+                env,
+                notification,
+                monitor,
+                true,
+                lastIncident.start[0],
+                currentTimeSecond,
+                'OK'
+              )
             } else {
               console.log(
-                `grace period (${workerConfig.notification?.gracePeriod}m) not met, skipping webhook UP notification for ${monitor.name}`
+                `grace period (${notification.gracePeriod}m) not met, skipping UP notification for ${monitor.name}`
               )
             }
 
@@ -124,27 +155,29 @@ const Worker = {
             // monitor status changed AND...
             (monitorStatusChanged &&
               // grace period not set OR ...
-              (workerConfig.notification?.gracePeriod === undefined ||
+              (notification.gracePeriod === undefined ||
                 // have sent a notification for DOWN status
                 currentTimeSecond - currentIncident.start[0] >=
-                  (workerConfig.notification.gracePeriod + 1) * 60 - 30)) ||
+                  (notification.gracePeriod + 1) * 60 - 30)) ||
             // grace period is set AND...
-            (workerConfig.notification?.gracePeriod !== undefined &&
+            (notification.gracePeriod !== undefined &&
               // grace period is met
               currentTimeSecond - currentIncident.start[0] >=
-                workerConfig.notification.gracePeriod * 60 - 30 &&
+                notification.gracePeriod * 60 - 30 &&
               currentTimeSecond - currentIncident.start[0] <
-                workerConfig.notification.gracePeriod * 60 + 30)
+                notification.gracePeriod * 60 + 30)
           ) {
             if (
               currentIncident.start[0] !== currentTimeSecond &&
-              workerConfig.notification?.skipErrorChangeNotification
+              notification.skipErrorChangeNotification
             ) {
               console.log(
                 'Skipping notification for following error reason change due to user config'
               )
             } else {
               await formatAndNotify(
+                env,
+                notification,
                 monitor,
                 false,
                 currentIncident.start[0],
@@ -154,12 +187,9 @@ const Worker = {
             }
           } else {
             console.log(
-              `Grace period (${workerConfig.notification
-                ?.gracePeriod}m) not met or no change (currently down for ${
+              `Grace period (${notification.gracePeriod}m) not met or no change (currently down for ${
                 currentTimeSecond - currentIncident.start[0]
-              }s, changed ${monitorStatusChanged}), skipping webhook DOWN notification for ${
-                monitor.name
-              }`
+              }s, changed ${monitorStatusChanged}), skipping DOWN notification for ${monitor.name}`
             )
           }
 
@@ -192,6 +222,21 @@ const Worker = {
           console.log('Error calling callback: ')
           console.log(e)
         }
+      }
+
+      // Keep the public incident lifecycle (incidents table) in sync with downtime
+      try {
+        await upsertAutoIncident(
+          env,
+          monitor.id,
+          monitor.name,
+          status.up ? 'Recovered' : status.err,
+          status.up,
+          currentTimeSecond
+        )
+      } catch (e) {
+        console.log('Error syncing incident table: ')
+        console.log(e)
       }
 
       // append to latency data
@@ -239,7 +284,7 @@ const Worker = {
     if (
       statusChanged ||
       currentTimeSecond - state.data.lastUpdate >=
-        (workerConfig.kvWriteCooldownMinutes ?? 3) * 60 - 10 // Allow for 10 seconds of clock drift
+        (workerSettings.kvWriteCooldownMinutes ?? 3) * 60 - 10 // Allow for 10 seconds of clock drift
     ) {
       console.log('Updating state...')
       state.data.lastUpdate = currentTimeSecond

@@ -4,19 +4,23 @@ import { IconAlertCircle, IconAlertTriangle, IconCircleCheck } from '@tabler/ico
 import DetailChart from './DetailChart'
 import DetailBar from './DetailBar'
 import { getColor } from '@/util/color'
-import { maintenances } from '@/uptime.config'
 import { useTranslation } from 'react-i18next'
+import type { PageSettings } from '@/types/db'
 
 export default function MonitorDetail({
   monitor,
   state,
+  page,
+  maintenanceMonitorIds = [],
 }: {
   monitor: MonitorTarget
   state: MonitorState
+  page?: PageSettings
+  maintenanceMonitorIds?: string[]
 }) {
   const { t } = useTranslation('common')
 
-  if (!state.latency[monitor.id])
+  if (!state.latency[monitor.id] || !state.incident[monitor.id]) {
     return (
       <>
         <Text mt="sm" fw={700}>
@@ -27,6 +31,7 @@ export default function MonitorDetail({
         </Text>
       </>
     )
+  }
 
   let statusIcon =
     state.incident[monitor.id].slice(-1)[0].end === null ? (
@@ -39,12 +44,8 @@ export default function MonitorDetail({
       />
     )
 
-  // Hide real status icon if monitor is in maintenance
-  const now = new Date()
-  const hasMaintenance = maintenances
-    .filter((m) => now >= new Date(m.start) && (!m.end || now <= new Date(m.end)))
-    .find((maintenance) => maintenance.monitors?.includes(monitor.id))
-  if (hasMaintenance)
+  // Hide the real status icon while the monitor is under maintenance
+  if (maintenanceMonitorIds.includes(monitor.id)) {
     statusIcon = (
       <IconAlertTriangle
         style={{
@@ -55,6 +56,7 @@ export default function MonitorDetail({
         }}
       />
     )
+  }
 
   let totalTime = Date.now() / 1000 - state.incident[monitor.id][0].start[0]
   let downTime = 0
@@ -64,13 +66,14 @@ export default function MonitorDetail({
 
   const uptimePercent = (((totalTime - downTime) / totalTime) * 100).toPrecision(4)
 
-  // Conditionally render monitor name with or without hyperlink based on monitor.url presence
+  // Conditionally render monitor name with or without hyperlink based on statusPageLink
   const monitorNameElement = (
     <Text mt="sm" fw={700} style={{ display: 'inline-flex', alignItems: 'center' }}>
       {monitor.statusPageLink ? (
         <a
           href={monitor.statusPageLink}
           target="_blank"
+          rel="noreferrer"
           style={{ display: 'inline-flex', alignItems: 'center', color: 'inherit' }}
         >
           {statusIcon} {monitor.name}
@@ -83,6 +86,10 @@ export default function MonitorDetail({
     </Text>
   )
 
+  const showUptimeBars = page?.showUptimeBars !== false
+  const showLatencyChart = page?.showLatencyChart !== false && !monitor.hideLatencyChart
+  const showOverallUptime = page?.showOverallUptime !== false
+
   return (
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -92,13 +99,19 @@ export default function MonitorDetail({
           monitorNameElement
         )}
 
-        <Text mt="sm" fw={700} style={{ display: 'inline', color: getColor(uptimePercent, true) }}>
-          {t('Overall', { percent: uptimePercent })}
-        </Text>
+        {showOverallUptime && (
+          <Text
+            mt="sm"
+            fw={700}
+            style={{ display: 'inline', color: getColor(uptimePercent, true) }}
+          >
+            {t('Overall', { percent: uptimePercent })}
+          </Text>
+        )}
       </div>
 
-      <DetailBar monitor={monitor} state={state} />
-      {!monitor.hideLatencyChart && <DetailChart monitor={monitor} state={state} />}
+      {showUptimeBars && <DetailBar monitor={monitor} state={state} />}
+      {showLatencyChart && <DetailChart monitor={monitor} state={state} />}
     </>
   )
 }

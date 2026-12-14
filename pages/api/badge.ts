@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server'
 import { CompactedMonitorStateWrapper, getFromStore } from '@/worker/src/store'
+import { ensureSeeded } from '@/lib/seed'
+import { getEnv, guardStatusPage } from '@/lib/http'
 
 export const runtime = 'edge'
 
@@ -45,8 +47,14 @@ export default async function handler(req: NextRequest): Promise<Response> {
       })
     }
 
+    const env = getEnv()
+    await ensureSeeded(env)
+
+    const denied = await guardStatusPage(req)
+    if (denied) return denied
+
     const compactedState = new CompactedMonitorStateWrapper(
-      await getFromStore(process.env as any, 'state')
+      await getFromStore(env as any, 'state')
     )
 
     const lastIncident = compactedState.getIncident(

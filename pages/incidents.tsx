@@ -1,18 +1,32 @@
 import Head from 'next/head'
-
 import { Inter } from 'next/font/google'
-import { MaintenanceConfig, MonitorTarget } from '@/types/config'
-import { maintenances, pageConfig, workerConfig } from '@/uptime.config'
 import Header from '@/components/Header'
-import { Box, Button, Center, Container, Group, Select } from '@mantine/core'
+import { Box, Button, Center, Container, Group, Select, Text } from '@mantine/core'
 import Footer from '@/components/Footer'
 import { useEffect, useState } from 'react'
 import MaintenanceAlert from '@/components/MaintenanceAlert'
 import NoIncidentsAlert from '@/components/NoIncidents'
 import { useTranslation } from 'react-i18next'
+import { ensureSeeded } from '@/lib/seed'
+import {
+  getPageSettings,
+  getSecuritySettings,
+  listMaintenances,
+  listMonitors,
+} from '@/lib/models'
+import { checkBasicAuth } from '@/lib/auth'
+import type { MaintenanceRow, PageSettings } from '@/types/db'
 
 export const runtime = 'experimental-edge'
 const inter = Inter({ subsets: ['latin'] })
+
+type Props = {
+  unauthorized?: boolean
+  page: PageSettings
+  maintenances: MaintenanceRow[]
+  monitors: { id: string; name: string }[]
+  monitorNames: Record<string, string>
+}
 
 function getSelectedMonth() {
   const hash = window.location.hash.replace('#', '')
@@ -23,21 +37,9 @@ function getSelectedMonth() {
   return hash.split('-').splice(0, 2).join('-')
 }
 
-function filterIncidentsByMonth(
-  incidents: MaintenanceConfig[],
-  monthStr: string
-): (Omit<MaintenanceConfig, 'monitors'> & { monitors: MonitorTarget[] })[] {
-  return incidents
-    .filter((incident) => {
-      const d = new Date(incident.start)
-      const incidentMonth = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
-      return incidentMonth === monthStr
-    })
-    .map((e) => ({
-      ...e,
-      monitors: (e.monitors || []).map((e) => workerConfig.monitors.find((mon) => mon.id === e)!),
-    }))
-    .sort((a, b) => (new Date(a.start) > new Date(b.start) ? -1 : 1))
+function monthOf(sec: number) {
+  const d = new Date(sec * 1000)
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
 }
 
 function getPrevNextMonth(monthStr: string) {
@@ -53,8 +55,9 @@ function getPrevNextMonth(monthStr: string) {
   }
 }
 
-export default function IncidentsPage() {
+export default function IncidentsPage(props: Props) {
   const { t } = useTranslation('common')
+  const { page, maintenances, monitors, monitorNames } = props
   const [selectedMonitor, setSelectedMonitor] = useState<string | null>('')
   const [selectedMonth, setSelectedMonth] = useState(getSelectedMonth())
 
@@ -64,34 +67,36 @@ export default function IncidentsPage() {
     return () => window.removeEventListener('hashchange', onHashChange)
   }, [])
 
-  const filteredIncidents = filterIncidentsByMonth(maintenances, selectedMonth)
-  const monitorFilteredIncidents = selectedMonitor
-    ? filteredIncidents.filter((i) => i.monitors.find((e) => e.id === selectedMonitor))
-    : filteredIncidents
+  if (props.unauthorized) {
+    return (
+      <Center style={{ minHeight: '60vh' }}>
+        <Text fw={700}>401 · 该页面需要访问密码</Text>
+      </Center>
+    )
+  }
+
+  const filtered = maintenances
+    .filter((m) => monthOf(m.start) === selectedMonth)
+    .filter((m) => !selectedMonitor || (m.monitorIds || []).includes(selectedMonitor))
+    .sort((a, b) => (a.start > b.start ? -1 : 1))
 
   const { prev, next } = getPrevNextMonth(selectedMonth)
 
   const monitorOptions = [
     { value: '', label: t('All') },
-    ...workerConfig.monitors.map((monitor) => ({
-      value: monitor.id,
-      label: monitor.name,
-    })),
+    ...monitors.map((monitor) => ({ value: monitor.id, label: monitor.name })),
   ]
 
   return (
     <>
       <Head>
-        <title>{pageConfig.title}</title>
-        <link rel="icon" href={pageConfig.favicon ?? '/favicon.png'} />
+        <title>{page.title}</title>
+        <link rel="icon" href={page.favicon || '/favicon.png'} />
+        {page.customCss && <style dangerouslySetInnerHTML={{ __html: page.customCss }} />}
       </Head>
 
       <main className={inter.className}>
-        <Header
-          style={{
-            marginBottom: '40px',
-          }}
-        />
+        <Header page={page} style={{ marginBottom: '40px' }} />
         <Center>
           <Container size="md" style={{ width: '100%' }}>
             <Group justify="end" mb="md">
@@ -105,11 +110,15 @@ export default function IncidentsPage() {
               />
             </Group>
             <Box>
-              {monitorFilteredIncidents.length === 0 ? (
+              {filtered.length === 0 ? (
                 <NoIncidentsAlert />
               ) : (
-                monitorFilteredIncidents.map((incident, i) => (
-                  <MaintenanceAlert key={i} maintenance={incident} />
+                filtered.map((m) => (
+                  <MaintenanceAlert
+                    key={m.id}
+                    maintenance={m}
+                    monitorNames={(m.monitorIds || []).map((id) => monitorNames[id] ?? id)}
+                  />
                 ))
               )}
             </Box>
@@ -126,8 +135,57 @@ export default function IncidentsPage() {
             </Group>
           </Container>
         </Center>
-        <Footer />
+        <Footer page={page} />
       </main>
     </>
   )
+}
+
+function readAuthHeader(req: any): string | null {
+  const headers = req?.headers
+  if (!headers) return null
+  if (typeof headers.get === 'function') return headers.get('authorization')
+  return headers.authorization ?? headers.Authorization ?? null
+}
+
+export async function getServerSideProps(context: any) {
+  const env = process.env as any
+  await ensureSeeded(env)
+
+  const security = await getSecuritySettings(env)
+  if (security.statusPagePassword && !checkBasicAuth(readAuthHeader(context?.req), security.statusPagePassword)) {
+    try {
+      context?.res?.setHeader?.('WWW-Authenticate', 'Basic realm="UptimeFlare"')
+      if (context?.res) context.res.statusCode = 401
+    } catch {
+      // ignore
+    }
+    return {
+      props: {
+        unauthorized: true,
+        page: { title: 'Unauthorized', links: [] },
+        maintenances: [],
+        monitors: [],
+        monitorNames: {},
+      },
+    }
+  }
+
+  const [page, maintenances, monitorRows] = await Promise.all([
+    getPageSettings(env),
+    listMaintenances(env),
+    listMonitors(env, { onlyEnabled: true }),
+  ])
+
+  const monitorNames: Record<string, string> = {}
+  for (const m of monitorRows) monitorNames[m.id] = m.name
+
+  return {
+    props: {
+      page,
+      maintenances,
+      monitors: monitorRows.map((m) => ({ id: m.id, name: m.name })),
+      monitorNames,
+    },
+  }
 }

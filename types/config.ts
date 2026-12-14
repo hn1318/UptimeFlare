@@ -45,6 +45,10 @@ export type MonitorTarget = {
   responseForbiddenKeyword?: string
   checkProxy?: string
   checkProxyFallback?: boolean
+  /** Group this monitor belongs to (admin-managed). */
+  groupKey?: string | null
+  /** Whether the checker should run this monitor. */
+  enabled?: boolean
 }
 
 export type WorkerConfig<TEnv = Env> = {

@@ -56,21 +56,31 @@ if d1_id == '':
     exit(1)
 print(f"Got D1 database ID: {d1_id}")
 
-# Create initial table in D1
-r = requests.post(
-    api_endpoint + f"/d1/database/{d1_id}/query",
-    headers=headers,
-    json={
-        "sql": init_sql,
-        "params": []
-    }
-).json()
+# Execute the schema statement by statement. The REST query endpoint is safest
+# with a single statement per request, and splitting also tolerates the
+# comments used in init.sql.
+statements = []
+for raw in init_sql.split(';'):
+    stmt = '\n'.join(line for line in raw.splitlines() if not line.strip().startswith('--'))
+    if stmt.strip():
+        statements.append(stmt.strip())
 
-print("Initialize D1 database response: ", r)
-if not r['success']:
-    print("Error initializing D1 database.")
-    exit(1)
-print("D1 database initialized successfully.")
+for stmt in statements:
+    r = requests.post(
+        api_endpoint + f"/d1/database/{d1_id}/query",
+        headers=headers,
+        json={
+            "sql": stmt,
+            "params": []
+        }
+    ).json()
+
+    if not r.get('success'):
+        print("Error initializing D1 database with statement:\n", stmt)
+        print("Response: ", r)
+        exit(1)
+
+print(f"D1 database initialized successfully ({len(statements)} statements).")
 
 with open(os.environ['GITHUB_ENV'], "a") as f:
     f.write(f"D1_ID={d1_id}\n")

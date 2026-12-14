@@ -1,27 +1,26 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
-import { workerConfig } from './uptime.config'
 
+/**
+ * Expose the Instatus-compatible status feed at the domain root:
+ *   GET /summary.json  ->  /api/summary
+ *
+ * Authentication is handled inside the individual routes/pages: the status page
+ * password and the admin sessions live in D1, which is not reachable from
+ * middleware, so this middleware only rewrites the URL.
+ */
 export async function middleware(request: NextRequest) {
-  const passwordProtection = workerConfig.passwordProtection
-  if (passwordProtection) {
-    const authHeader = request.headers.get('Authorization')
-    let authenticated = false
-    const expected = 'Basic ' + btoa(passwordProtection)
+  const { pathname } = request.nextUrl
 
-    if (authHeader && authHeader.length === expected.length) {
-      // a simple timing-safe compare
-      authenticated = true
-      for (let i = 0; i < authHeader.length; i++) {
-        if (authHeader[i] !== expected[i]) authenticated = false
-      }
-    }
-
-    if (!authenticated) {
-      return NextResponse.json(
-        { code: 401, message: 'Not authenticated' },
-        { status: 401, headers: { 'WWW-Authenticate': 'Basic' } }
-      )
-    }
+  if (pathname === '/summary.json' || pathname === '/summary') {
+    const url = request.nextUrl.clone()
+    url.pathname = '/api/summary'
+    return NextResponse.rewrite(url)
   }
+
+  return NextResponse.next()
+}
+
+export const config = {
+  matcher: ['/summary.json', '/summary'],
 }

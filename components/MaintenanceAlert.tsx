@@ -1,18 +1,30 @@
 import { Alert, List, Text, useMantineTheme } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { IconAlertTriangle } from '@tabler/icons-react'
-import { MaintenanceConfig, MonitorTarget } from '@/types/config'
-import { pageConfig } from '@/uptime.config'
 import { useTranslation } from 'react-i18next'
+
+export type MaintenanceView = {
+  title: string
+  body: string
+  /** Epoch seconds */
+  start: number
+  /** Epoch seconds */
+  end?: number | null
+  color?: string | null
+}
 
 export default function MaintenanceAlert({
   maintenance,
+  monitorNames = [],
   style,
   upcoming = false,
+  upcomingColor = 'gray',
 }: {
-  maintenance: Omit<MaintenanceConfig, 'monitors'> & { monitors?: (MonitorTarget | undefined)[] }
+  maintenance: MaintenanceView
+  monitorNames?: string[]
   style?: React.CSSProperties
   upcoming?: boolean
+  upcomingColor?: string
 }) {
   const { t } = useTranslation('common')
   const theme = useMantineTheme()
@@ -31,9 +43,7 @@ export default function MaintenanceAlert({
           {(upcoming ? t('Upcoming') : '') + (maintenance.title || t('Scheduled Maintenance'))}
         </span>
       }
-      color={
-        upcoming ? pageConfig.maintenances?.upcomingColor ?? 'gray' : maintenance.color || 'yellow'
-      }
+      color={upcoming ? upcomingColor : maintenance.color || 'yellow'}
       withCloseButton={false}
       style={{ margin: '16px auto 0 auto', ...style }}
     >
@@ -65,27 +75,27 @@ export default function MaintenanceAlert({
           <div style={{ textAlign: 'right', fontWeight: 'bold' }}>
             {upcoming ? t('Scheduled for') : t('From')}
           </div>
-          <div>{new Date(maintenance.start).toLocaleString()}</div>
+          <div>{new Date(maintenance.start * 1000).toLocaleString()}</div>
           <div style={{ textAlign: 'right', fontWeight: 'bold' }}>
             {upcoming ? t('Expected end') : t('To')}
           </div>
           <div>
             {maintenance.end
-              ? new Date(maintenance.end).toLocaleString()
+              ? new Date(maintenance.end * 1000).toLocaleString()
               : t('Until further notice')}
           </div>
         </div>
       </div>
 
       <Text style={{ paddingTop: '3px', whiteSpace: 'pre-line' }}>{maintenance.body}</Text>
-      {maintenance.monitors && maintenance.monitors.length > 0 && (
+      {monitorNames.length > 0 && (
         <>
           <Text mt="xs">
             <b>{t('Affected components')}</b>
           </Text>
           <List size="sm" withPadding>
-            {maintenance.monitors.map((comp, compIdx) => (
-              <List.Item key={compIdx}>{comp?.name ?? t('MONITOR ID NOT FOUND')}</List.Item>
+            {monitorNames.map((name, idx) => (
+              <List.Item key={idx}>{name}</List.Item>
             ))}
           </List>
         </>

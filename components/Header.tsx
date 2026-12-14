@@ -1,17 +1,24 @@
 import { Container, Group, Image } from '@mantine/core'
+import Link from 'next/link'
 import classes from '@/styles/Header.module.css'
-import { pageConfig } from '@/uptime.config'
-import { PageConfigLink } from '@/types/config'
 import { useTranslation } from 'react-i18next'
+import type { PageLink, PageSettings } from '@/types/db'
 
-export default function Header({ style }: { style?: React.CSSProperties }) {
+export default function Header({
+  page,
+  style,
+}: {
+  page: PageSettings
+  style?: React.CSSProperties
+}) {
   const { t } = useTranslation('common')
-  const linkToElement = (link: PageConfigLink, i: number) => {
+  const linkToElement = (link: PageLink, i: number) => {
     return (
       <a
         key={i}
         href={link.link}
         target={link.link.startsWith('/') ? undefined : '_blank'}
+        rel={link.link.startsWith('/') ? undefined : 'noreferrer'}
         className={classes.link}
         data-active={link.highlight}
       >
@@ -20,24 +27,24 @@ export default function Header({ style }: { style?: React.CSSProperties }) {
     )
   }
 
-  const links = [{ label: t('Incidents'), link: '/incidents' }, ...(pageConfig.links || [])]
+  const links = [
+    ...(page.hideIncidentHistory ? [] : [{ label: t('Incidents'), link: '/incidents' }]),
+    ...(page.links || []),
+  ]
 
   return (
     <header className={classes.header} style={style}>
       <Container size="md" className={classes.inner}>
         <div>
-          <a
-            href={location.pathname == '/' ? 'https://github.com/lyc8503/UptimeFlare' : '/'}
-            target={location.pathname == '/' ? '_blank' : undefined}
-          >
+          <Link href="/">
             <Image
-              src={pageConfig.logo ?? '/logo.svg'}
+              src={page.logo || '/logo.svg'}
               h={56}
               w={{ base: 140, sm: 190 }}
               fit="contain"
-              alt="logo"
+              alt={page.title || 'logo'}
             />
-          </a>
+          </Link>
         </div>
 
         <Group gap={5} visibleFrom="sm">

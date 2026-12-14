@@ -1,10 +1,10 @@
-import { MaintenanceConfig, MonitorTarget } from '@/types/config'
-import { Center, Container, Title, Collapse, Button, Box } from '@mantine/core'
-import { IconCircleCheck, IconAlertCircle, IconPlus, IconMinus } from '@tabler/icons-react'
+import { Center, Container, Title, Collapse } from '@mantine/core'
+import { IconCircleCheck, IconAlertCircle } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 import MaintenanceAlert from './MaintenanceAlert'
-import { pageConfig } from '@/uptime.config'
 import { useTranslation } from 'react-i18next'
+import type { MaintenanceRow, PageSettings } from '@/types/db'
+import { deriveMaintenanceStatus } from '@/util/maintenance'
 
 function useWindowVisibility() {
   const [isVisible, setIsVisible] = useState(true)
@@ -19,15 +19,20 @@ function useWindowVisibility() {
 export default function OverallStatus({
   state,
   maintenances,
-  monitors,
+  monitorNames,
+  page,
+  grouped,
+  description,
 }: {
   state: { overallUp: number; overallDown: number; lastUpdate: number }
-  maintenances: MaintenanceConfig[]
-  monitors: MonitorTarget[]
+  maintenances: MaintenanceRow[]
+  monitorNames: Record<string, string>
+  page: PageSettings
+  grouped: boolean
+  description?: string
 }) {
   const { t } = useTranslation('common')
-  let group = pageConfig.group
-  let groupedMonitor = (group && Object.keys(group).length > 0) || false
+  const groupedMonitor = grouped
 
   let statusString = ''
   let icon = <IconAlertCircle style={{ width: 64, height: 64, color: '#b91c1c' }} />
@@ -61,29 +66,16 @@ export default function OverallStatus({
     return () => clearInterval(interval)
   })
 
-  const now = new Date()
-
-  const activeMaintenances: (Omit<MaintenanceConfig, 'monitors'> & {
-    monitors?: MonitorTarget[]
-  })[] = maintenances
-    .filter((m) => now >= new Date(m.start) && (!m.end || now <= new Date(m.end)))
-    .map((maintenance) => ({
-      ...maintenance,
-      monitors: maintenance.monitors?.map(
-        (monitorId) => monitors.find((mon) => monitorId === mon.id)!
-      ),
-    }))
-
-  const upcomingMaintenances: (Omit<MaintenanceConfig, 'monitors'> & {
-    monitors?: (MonitorTarget | undefined)[]
-  })[] = maintenances
-    .filter((m) => now < new Date(m.start))
-    .map((maintenance) => ({
-      ...maintenance,
-      monitors: maintenance.monitors?.map(
-        (monitorId) => monitors.find((mon) => monitorId === mon.id)!
-      ),
-    }))
+  const nowSec = Math.round(Date.now() / 1000)
+  const activeMaintenances = maintenances.filter(
+    (m) => deriveMaintenanceStatus(m, nowSec) === 'INPROGRESS'
+  )
+  const upcomingMaintenances = maintenances.filter(
+    (m) => deriveMaintenanceStatus(m, nowSec) === 'NOTSTARTEDYET'
+  )
+  const upcomingColor = page.maintenances?.upcomingColor ?? 'gray'
+  const namesOf = (m: MaintenanceRow) =>
+    (m.monitorIds || []).map((id) => monitorNames[id] ?? id)
 
   return (
     <Container size="md" mt="xl">
@@ -91,6 +83,11 @@ export default function OverallStatus({
       <Title mt="sm" style={{ textAlign: 'center' }} order={1}>
         {statusString}
       </Title>
+      {description && (
+        <Title mt="xs" style={{ textAlign: 'center', color: '#70778c' }} order={5}>
+          {description}
+        </Title>
+      )}
       <Title mt="sm" style={{ textAlign: 'center', color: '#70778c' }} order={5}>
         {t('Last updated on', {
           date: new Date(state.lastUpdate * 1000).toLocaleString(),
@@ -112,10 +109,12 @@ export default function OverallStatus({
           </Title>
 
           <Collapse in={expandUpcoming}>
-            {upcomingMaintenances.map((maintenance, idx) => (
+            {upcomingMaintenances.map((maintenance) => (
               <MaintenanceAlert
-                key={`upcoming-${idx}`}
+                key={`upcoming-${maintenance.id}`}
                 maintenance={maintenance}
+                monitorNames={namesOf(maintenance)}
+                upcomingColor={upcomingColor}
                 style={{ maxWidth: groupedMonitor ? '897px' : '865px' }}
                 upcoming
               />
@@ -125,10 +124,11 @@ export default function OverallStatus({
       )}
 
       {/* Active Maintenance */}
-      {activeMaintenances.map((maintenance, idx) => (
+      {activeMaintenances.map((maintenance) => (
         <MaintenanceAlert
-          key={`active-${idx}`}
+          key={`active-${maintenance.id}`}
           maintenance={maintenance}
+          monitorNames={namesOf(maintenance)}
           style={{ maxWidth: groupedMonitor ? '897px' : '865px' }}
         />
       ))}
