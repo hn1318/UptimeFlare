@@ -1,8 +1,9 @@
 import { Center, Container, Title, Collapse } from '@mantine/core'
-import { IconCircleCheck, IconAlertCircle } from '@tabler/icons-react'
+import { IconCircleCheck, IconAlertCircle, IconTool } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 import MaintenanceAlert from './MaintenanceAlert'
 import { useTranslation } from 'react-i18next'
+import type { MonitorState } from '@/types/config'
 import type { MaintenanceRow, PageSettings } from '@/types/db'
 import { deriveMaintenanceStatus } from '@/util/maintenance'
 
@@ -24,7 +25,7 @@ export default function OverallStatus({
   grouped,
   description,
 }: {
-  state: { overallUp: number; overallDown: number; lastUpdate: number }
+  state: MonitorState
   maintenances: MaintenanceRow[]
   monitorNames: Record<string, string>
   page: PageSettings
@@ -34,20 +35,82 @@ export default function OverallStatus({
   const { t } = useTranslation('common')
   const groupedMonitor = grouped
 
+  const nowSec = Math.round(Date.now() / 1000)
+  const activeMaintenances = maintenances.filter(
+    (m) => deriveMaintenanceStatus(m, nowSec) === 'INPROGRESS'
+  )
+  const upcomingMaintenances = maintenances.filter(
+    (m) => deriveMaintenanceStatus(m, nowSec) === 'NOTSTARTEDYET'
+  )
+  const upcomingColor = page.maintenances?.upcomingColor ?? 'gray'
+  const namesOf = (m: MaintenanceRow) =>
+    (m.monitorIds || []).map((id) => monitorNames[id] ?? id)
+
+  // A maintenance without monitor ids covers every monitor (site-wide).
+  const coveredIds = new Set<string>()
+  let coveredAll = false
+  for (const m of activeMaintenances) {
+    const ids = m.monitorIds || []
+    if (ids.length === 0) coveredAll = true
+    else for (const id of ids) coveredIds.add(id)
+  }
+  // Monitors that are down while NOT being covered by an ongoing maintenance.
+  let downOutsideMaintenance = 0
+  if (!coveredAll) {
+    for (const id of Object.keys(monitorNames)) {
+      if (coveredIds.has(id)) continue
+      const incidents = state.incident?.[id]
+      if (incidents && incidents.length > 0 && incidents[incidents.length - 1].end === null) {
+        downOutsideMaintenance++
+      }
+    }
+  }
+
   let statusString = ''
   let icon = <IconAlertCircle style={{ width: 64, height: 64, color: '#b91c1c' }} />
   if (state.overallUp === 0 && state.overallDown === 0) {
     statusString = t('No data yet')
+  } else if (activeMaintenances.length > 0) {
+    if (downOutsideMaintenance > 0) {
+      statusString = t('Some systems not operational')
+    } else {
+      statusString = t('Ongoing maintenance')
+      icon = (
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: '88px',
+            height: '88px',
+            borderRadius: '50%',
+            background: 'rgba(3, 105, 161, 0.15)',
+          }}
+        >
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '66px',
+              height: '66px',
+              borderRadius: '50%',
+              background: '#0369a1',
+              boxShadow: '0 2px 6px rgba(3, 105, 161, 0.35)',
+            }}
+          >
+            <IconTool style={{ width: 34, height: 34, color: '#ffffff' }} stroke={2} />
+          </span>
+        </span>
+      )
+    }
   } else if (state.overallUp === 0) {
     statusString = t('All systems not operational')
   } else if (state.overallDown === 0) {
     statusString = t('All systems operational')
     icon = <IconCircleCheck style={{ width: 64, height: 64, color: '#059669' }} />
   } else {
-    statusString = t('Some systems not operational', {
-      down: state.overallDown,
-      total: state.overallUp + state.overallDown,
-    })
+    statusString = t('Some systems not operational')
   }
 
   const [openTime] = useState(Math.round(Date.now() / 1000))
@@ -65,17 +128,6 @@ export default function OverallStatus({
     }, 1000)
     return () => clearInterval(interval)
   })
-
-  const nowSec = Math.round(Date.now() / 1000)
-  const activeMaintenances = maintenances.filter(
-    (m) => deriveMaintenanceStatus(m, nowSec) === 'INPROGRESS'
-  )
-  const upcomingMaintenances = maintenances.filter(
-    (m) => deriveMaintenanceStatus(m, nowSec) === 'NOTSTARTEDYET'
-  )
-  const upcomingColor = page.maintenances?.upcomingColor ?? 'gray'
-  const namesOf = (m: MaintenanceRow) =>
-    (m.monitorIds || []).map((id) => monitorNames[id] ?? id)
 
   return (
     <Container size="md" mt="xl">

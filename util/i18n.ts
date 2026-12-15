@@ -26,8 +26,19 @@ i18n
       escapeValue: false,
     },
     detection: {
-      order: ['navigator'],
+      // A language picked in the UI is remembered and wins over the browser locale.
+      order: ['localStorage', 'navigator'],
+      caches: ['localStorage'],
+      lookupLocalStorage: 'uptimeflare-lang',
     },
   })
+
+if (typeof document !== 'undefined') {
+  const syncHtmlLang = () => {
+    document.documentElement.lang = i18n.resolvedLanguage || i18n.language || 'en'
+  }
+  syncHtmlLang()
+  i18n.on('languageChanged', syncHtmlLang)
+}
 
 export default i18n

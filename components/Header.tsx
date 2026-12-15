@@ -2,6 +2,7 @@ import { Container, Group, Image } from '@mantine/core'
 import Link from 'next/link'
 import classes from '@/styles/Header.module.css'
 import { useTranslation } from 'react-i18next'
+import LanguageSwitcher from './LanguageSwitcher'
 import type { PageLink, PageSettings } from '@/types/db'
 
 export default function Header({
@@ -47,12 +48,16 @@ export default function Header({
           </Link>
         </div>
 
-        <Group gap={5} visibleFrom="sm">
-          {links?.map(linkToElement)}
-        </Group>
+        <Group gap={5} wrap="nowrap">
+          <Group gap={5} visibleFrom="sm">
+            {links?.map(linkToElement)}
+          </Group>
 
-        <Group gap={5} hiddenFrom="sm">
-          {links?.filter((link) => link.highlight || link.link.startsWith('/')).map(linkToElement)}
+          <Group gap={5} hiddenFrom="sm">
+            {links?.filter((link) => link.highlight || link.link.startsWith('/')).map(linkToElement)}
+          </Group>
+
+          <LanguageSwitcher />
         </Group>
       </Container>
     </header>
