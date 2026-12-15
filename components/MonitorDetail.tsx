@@ -5,18 +5,21 @@ import DetailChart from './DetailChart'
 import DetailBar from './DetailBar'
 import { getColor } from '@/util/color'
 import { useTranslation } from 'react-i18next'
-import type { PageSettings } from '@/types/db'
+import { memo } from 'react'
+import type { MaintenanceRow, PageSettings } from '@/types/db'
 
-export default function MonitorDetail({
+function MonitorDetail({
   monitor,
   state,
   page,
   maintenanceMonitorIds = [],
+  maintenances = [],
 }: {
   monitor: MonitorTarget
   state: MonitorState
   page?: PageSettings
   maintenanceMonitorIds?: string[]
+  maintenances?: MaintenanceRow[]
 }) {
   const { t } = useTranslation('common')
 
@@ -110,8 +113,10 @@ export default function MonitorDetail({
         )}
       </div>
 
-      {showUptimeBars && <DetailBar monitor={monitor} state={state} />}
+      {showUptimeBars && <DetailBar monitor={monitor} state={state} maintenances={maintenances} />}
       {showLatencyChart && <DetailChart monitor={monitor} state={state} />}
     </>
   )
 }
+
+export default memo(MonitorDetail)

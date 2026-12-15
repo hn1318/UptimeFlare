@@ -75,6 +75,7 @@ export default function Home(props: Props) {
           state={state}
           page={page}
           maintenanceMonitorIds={maintenanceMonitorIds}
+          maintenances={maintenances}
         />
       </div>
     )
@@ -112,6 +113,7 @@ export default function Home(props: Props) {
               groups={groups}
               page={page}
               maintenanceMonitorIds={maintenanceMonitorIds}
+              maintenances={maintenances}
             />
           </div>
         )}

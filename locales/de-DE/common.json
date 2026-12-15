@@ -36,5 +36,6 @@
   "Select monitor": "Auswählen",
   "Backwards": "← Zurück",
   "Forward": "Vorwärts →",
-  "Other": "Sonstige"
+  "Other": "Sonstige",
+  "Maintenance for": "Wartung für {{duration}}"
 }

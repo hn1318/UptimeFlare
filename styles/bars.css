@@ -1,0 +1,8 @@
+/* Theme aware colours used by the 90 day uptime bars (components/DetailBar.tsx). */
+:root {
+  --uf-bar-nodata: #e9ecef;
+}
+
+:root[data-mantine-color-scheme='dark'] {
+  --uf-bar-nodata: #3b3b3b;
+}
