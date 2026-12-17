@@ -11,7 +11,7 @@ import {
   TimeScale,
 } from 'chart.js'
 import 'chartjs-adapter-moment'
-import { MonitorState, MonitorTarget } from '@/types/config'
+import { MonitorState, PublicMonitorTarget } from '@/types/config'
 import { codeToCountry } from '@/util/iata'
 import { useTranslation } from 'react-i18next'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
@@ -60,7 +60,7 @@ function useMountWhenVisible() {
   return { ref, visible }
 }
 
-function DetailChart({ monitor, state }: { monitor: MonitorTarget; state: MonitorState }) {
+function DetailChart({ monitor, state }: { monitor: PublicMonitorTarget; state: MonitorState }) {
   const { t } = useTranslation('common')
   const { ref, visible } = useMountWhenVisible()
   const latency = state.latency[monitor.id]

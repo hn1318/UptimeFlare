@@ -1,4 +1,4 @@
-import { IncidentRecord, MonitorState, MonitorTarget } from '@/types/config'
+import { IncidentRecord, MonitorState, PublicMonitorTarget } from '@/types/config'
 import { Box, Modal } from '@mantine/core'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -63,7 +63,7 @@ function inIncident(incidents: IncidentRecord[], t: number): boolean {
 }
 
 function buildDays(
-  monitor: MonitorTarget,
+  monitor: PublicMonitorTarget,
   state: MonitorState,
   maintenances: MaintenanceRow[],
   now: number
@@ -226,7 +226,7 @@ function DetailBar({
   state,
   maintenances = [],
 }: {
-  monitor: MonitorTarget
+  monitor: PublicMonitorTarget
   state: MonitorState
   maintenances?: MaintenanceRow[]
 }) {

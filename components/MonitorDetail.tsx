@@ -1,5 +1,5 @@
 import { Text, Tooltip } from '@mantine/core'
-import { MonitorState, MonitorTarget } from '@/types/config'
+import { MonitorState, PublicMonitorTarget } from '@/types/config'
 import { IconAlertCircle, IconAlertTriangle, IconCircleCheck } from '@tabler/icons-react'
 import DetailChart from './DetailChart'
 import DetailBar from './DetailBar'
@@ -15,7 +15,7 @@ function MonitorDetail({
   maintenanceMonitorIds = [],
   maintenances = [],
 }: {
-  monitor: MonitorTarget
+  monitor: PublicMonitorTarget
   state: MonitorState
   page?: PageSettings
   maintenanceMonitorIds?: string[]

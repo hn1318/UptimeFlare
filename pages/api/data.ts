@@ -3,6 +3,7 @@ import { ensureSeeded } from '@/lib/seed'
 import { deriveMaintenanceStatus, listMaintenances, listMonitors } from '@/lib/models'
 import { computeMonitorStatuses, loadState } from '@/lib/status'
 import { CORS_HEADERS, getEnv, guardStatusPage, handleApiError } from '@/lib/http'
+import { withTimeout } from '@/lib/page-data'
 
 export const runtime = 'edge'
 
@@ -23,17 +24,24 @@ export default async function handler(req: NextRequest): Promise<Response> {
     const denied = await guardStatusPage(req)
     if (denied) return denied
 
-    const [state, monitors, maintenances] = await Promise.all([
-      loadState(env),
-      listMonitors(env, { onlyEnabled: true }),
-      listMaintenances(env),
-    ])
+    const [state, monitors, maintenances] = await withTimeout(
+      Promise.all([
+        loadState(env),
+        listMonitors(env, { onlyEnabled: true }),
+        listMaintenances(env),
+      ]),
+      8000,
+      'loadStatusData'
+    )
 
     if (state.data.lastUpdate === 0) {
-      return new Response(JSON.stringify({ error: 'No data available' }), {
-        status: 500,
-        headers,
-      })
+      return new Response(
+        JSON.stringify({ error: 'No data available yet', code: 'NO_DATA', updatedAt: 0 }),
+        {
+          status: 503,
+          headers: { ...headers, 'Cache-Control': 'no-store' },
+        }
+      )
     }
 
     const statuses = computeMonitorStatuses(state, monitors)

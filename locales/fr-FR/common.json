@@ -39,5 +39,10 @@
   "Backwards": "← Précédent",
   "Forward": "Suivant →",
   "Other": "Autres",
-  "Maintenance for": "Maintenance pendant {{duration}}"
+  "Maintenance for": "Maintenance pendant {{duration}}",
+  "Unable to load status data": "Impossible de charger les données de statut",
+  "The status page is temporarily unavailable. It will retry automatically.": "La page de statut est temporairement indisponible. Elle réessaiera automatiquement.",
+  "Try again": "Réessayer",
+  "Something went wrong": "Une erreur s'est produite",
+  "An unexpected error occurred. Please reload the page.": "Une erreur inattendue est survenue. Veuillez recharger la page."
 }

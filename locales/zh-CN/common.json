@@ -39,5 +39,10 @@
   "Backwards": "← 上一月",
   "Forward": "下一月 →",
   "Other": "其他",
-  "Maintenance for": "维护持续 {{duration}}"
+  "Maintenance for": "维护持续 {{duration}}",
+  "Unable to load status data": "无法加载状态数据",
+  "The status page is temporarily unavailable. It will retry automatically.": "状态页暂时不可用，页面会自动重试。",
+  "Try again": "重试",
+  "Something went wrong": "页面出错了",
+  "An unexpected error occurred. Please reload the page.": "发生意外错误，请刷新页面重试。"
 }

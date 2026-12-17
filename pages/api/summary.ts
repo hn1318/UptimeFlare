@@ -1,16 +1,10 @@
 import { NextRequest } from 'next/server'
 import { ensureSeeded } from '@/lib/seed'
-import {
-  getGroups,
-  getPageSettings,
-  getSecuritySettings,
-  listIncidents,
-  listMaintenances,
-  listMonitors,
-} from '@/lib/models'
+import { getPublicSettings, listIncidents, listMaintenances, listMonitors } from '@/lib/models'
 import { computeMonitorStatuses, loadState } from '@/lib/status'
 import { buildSummary } from '@/lib/summary'
-import { CORS_HEADERS, getEnv, guardStatusPage, handleApiError } from '@/lib/http'
+import { checkBasicAuth } from '@/lib/auth'
+import { CORS_HEADERS, getEnv, handleApiError } from '@/lib/http'
 
 export const runtime = 'edge'
 
@@ -28,17 +22,22 @@ export default async function handler(req: NextRequest): Promise<Response> {
     const env = getEnv()
     await ensureSeeded(env)
 
-    const security = await getSecuritySettings(env)
-    if (!security.summaryPublic) {
-      const denied = await guardStatusPage(req)
-      if (denied) return denied
+    const { page, groups, security } = await getPublicSettings(env)
+    if (!security.summaryPublic && security.statusPagePassword) {
+      if (!checkBasicAuth(req.headers.get('authorization'), security.statusPagePassword)) {
+        return new Response(JSON.stringify({ code: 401, message: 'Not authenticated' }), {
+          status: 401,
+          headers: {
+            'Content-Type': 'application/json',
+            'WWW-Authenticate': 'Basic realm="UptimeFlare"',
+          },
+        })
+      }
     }
 
-    const [state, monitors, groups, page, incidents, maintenances] = await Promise.all([
+    const [state, monitors, incidents, maintenances] = await Promise.all([
       loadState(env),
       listMonitors(env, { onlyEnabled: true }),
-      getGroups(env),
-      getPageSettings(env),
       listIncidents(env, { onlyActive: true, limit: 50 }),
       listMaintenances(env),
     ])

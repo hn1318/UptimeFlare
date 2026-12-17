@@ -1,21 +1,12 @@
 import { Center, Container, Title, Collapse } from '@mantine/core'
 import { IconCircleCheck, IconAlertCircle, IconTool } from '@tabler/icons-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import MaintenanceAlert from './MaintenanceAlert'
 import { useTranslation } from 'react-i18next'
 import type { MonitorState } from '@/types/config'
 import type { MaintenanceRow, PageSettings } from '@/types/db'
 import { deriveMaintenanceStatus } from '@/util/maintenance'
-
-function useWindowVisibility() {
-  const [isVisible, setIsVisible] = useState(true)
-  useEffect(() => {
-    const handleVisibilityChange = () => setIsVisible(document.visibilityState === 'visible')
-    document.addEventListener('visibilitychange', handleVisibilityChange)
-    return () => document.removeEventListener('visibilitychange', handleVisibilityChange)
-  }, [])
-  return isVisible
-}
+import { useNowSec } from '@/util/useNowSec'
 
 export default function OverallStatus({
   state,
@@ -35,7 +26,11 @@ export default function OverallStatus({
   const { t } = useTranslation('common')
   const groupedMonitor = grouped
 
-  const nowSec = Math.round(Date.now() / 1000)
+  // Ticks once a second so the "x seconds ago" label and maintenance windows
+  // stay fresh; the page content itself is refreshed in place by `Home`.
+  const nowSec = useNowSec()
+  const [expandUpcoming, setExpandUpcoming] = useState(false)
+
   const activeMaintenances = maintenances.filter(
     (m) => deriveMaintenanceStatus(m, nowSec) === 'INPROGRESS'
   )
@@ -113,22 +108,6 @@ export default function OverallStatus({
     statusString = t('Some systems not operational')
   }
 
-  const [openTime] = useState(Math.round(Date.now() / 1000))
-  const [currentTime, setCurrentTime] = useState(Math.round(Date.now() / 1000))
-  const isWindowVisible = useWindowVisibility()
-  const [expandUpcoming, setExpandUpcoming] = useState(false)
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (!isWindowVisible) return
-      if (currentTime - state.lastUpdate > 300 && currentTime - openTime > 30) {
-        window.location.reload()
-      }
-      setCurrentTime(Math.round(Date.now() / 1000))
-    }, 1000)
-    return () => clearInterval(interval)
-  })
-
   return (
     <Container size="md" mt="xl">
       <Center>{icon}</Center>
@@ -143,7 +122,7 @@ export default function OverallStatus({
       <Title mt="sm" style={{ textAlign: 'center', color: '#70778c' }} order={5}>
         {t('Last updated on', {
           date: new Date(state.lastUpdate * 1000).toLocaleString(),
-          seconds: currentTime - state.lastUpdate,
+          seconds: Math.max(0, nowSec - state.lastUpdate),
         })}
       </Title>
 

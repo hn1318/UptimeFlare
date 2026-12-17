@@ -39,5 +39,10 @@
   "Backwards": "← 上個月",
   "Forward": "下個月 →",
   "Other": "其他",
-  "Maintenance for": "維護持續 {{duration}}"
+  "Maintenance for": "維護持續 {{duration}}",
+  "Unable to load status data": "無法載入狀態資料",
+  "The status page is temporarily unavailable. It will retry automatically.": "狀態頁暫時無法使用，頁面會自動重試。",
+  "Try again": "重試",
+  "Something went wrong": "頁面發生錯誤",
+  "An unexpected error occurred. Please reload the page.": "發生意外錯誤，請重新整理頁面重試。"
 }

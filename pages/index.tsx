@@ -1,36 +1,48 @@
 import Head from 'next/head'
 import { Inter } from 'next/font/google'
-import { MonitorTarget } from '@/types/config'
+import { PublicMonitorTarget } from '@/types/config'
 import OverallStatus from '@/components/OverallStatus'
 import Header from '@/components/Header'
 import MonitorList from '@/components/MonitorList'
-import { Center, Text } from '@mantine/core'
+import { Button, Center, Stack, Text, Title } from '@mantine/core'
+import { IconAlertTriangle } from '@tabler/icons-react'
 import MonitorDetail from '@/components/MonitorDetail'
 import Footer from '@/components/Footer'
 import { useTranslation } from 'react-i18next'
-import { useEffect } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CompactedMonitorStateWrapper } from '@/worker/src/store'
-import { ensureSeeded } from '@/lib/seed'
-import {
-  getGroups,
-  getPageSettings,
-  getSecuritySettings,
-  listMaintenances,
-  listMonitors,
-  monitorRowToTarget,
-} from '@/lib/models'
-import { getFromStore } from '@/worker/src/store'
 import { checkBasicAuth } from '@/lib/auth'
-import { deriveMaintenanceStatus } from '@/util/maintenance'
-import type { GroupDef, MaintenanceRow, PageSettings } from '@/types/db'
+import {
+  buildMonitorNames,
+  computeDataFingerprint,
+  computeMaintenanceMonitorIds,
+  loadStatusPageData,
+  toPublicMonitor,
+} from '@/lib/page-data'
+import { useStatusRefresh } from '@/util/useStatusRefresh'
+import { DEFAULT_PAGE_SETTINGS, type GroupDef, type MaintenanceRow, type PageSettings } from '@/types/db'
+import type { StatusSnapshot } from '@/types/api'
 
 export const runtime = 'experimental-edge'
 const inter = Inter({ subsets: ['latin'] })
 
 type Props = {
   unauthorized?: boolean
+  loadError?: boolean
   compactedStateStr: string
-  monitors: MonitorTarget[]
+  monitors: PublicMonitorTarget[]
+  groups: GroupDef[]
+  page: PageSettings
+  maintenances: MaintenanceRow[]
+  maintenanceMonitorIds: string[]
+  monitorNames: Record<string, string>
+  /** Fingerprint of the initial SSR payload, lets the first poll return `changed: false`. */
+  fingerprint?: string
+}
+
+type LiveStatus = {
+  compactedStateStr: string
+  monitors: PublicMonitorTarget[]
   groups: GroupDef[]
   page: PageSettings
   maintenances: MaintenanceRow[]
@@ -45,11 +57,51 @@ function applyTheme(theme?: string) {
 
 export default function Home(props: Props) {
   const { t } = useTranslation('common')
-  const { page, monitors, groups, maintenances, maintenanceMonitorIds, monitorNames } = props
+  const [ready, setReady] = useState(!props.loadError)
+  const [live, setLive] = useState<LiveStatus>(() => ({
+    compactedStateStr: props.compactedStateStr,
+    monitors: props.monitors,
+    groups: props.groups,
+    page: props.page,
+    maintenances: props.maintenances,
+    maintenanceMonitorIds: props.maintenanceMonitorIds,
+    monitorNames: props.monitorNames,
+  }))
+
+  const applySnapshot = useCallback((snapshot: StatusSnapshot) => {
+    setLive((prev) => ({
+      compactedStateStr: snapshot.stateStr ?? prev.compactedStateStr,
+      monitors: snapshot.monitors ?? prev.monitors,
+      groups: snapshot.groups ?? prev.groups,
+      page: snapshot.page ?? prev.page,
+      maintenances: snapshot.maintenances ?? prev.maintenances,
+      maintenanceMonitorIds: snapshot.maintenanceMonitorIds ?? prev.maintenanceMonitorIds,
+      monitorNames: snapshot.monitorNames ?? prev.monitorNames,
+    }))
+    setReady(true)
+  }, [])
+
+  // Poll for new data instead of ever reloading the whole page. When the
+  // server-side load failed we start polling quickly so the page recovers on
+  // its own as soon as the backend is reachable again.
+  const { refresh } = useStatusRefresh({
+    enabled: !props.unauthorized,
+    initialFingerprint: props.fingerprint,
+    initialDelayMs: props.loadError ? 3000 : 30000,
+    onUpdate: applySnapshot,
+  })
+
+  const { page, monitors, groups, maintenances, maintenanceMonitorIds, monitorNames } = live
 
   useEffect(() => {
     applyTheme(page.theme)
   }, [page.theme])
+
+  // Uncompacting is expensive, so only redo it when the state blob changes.
+  const state = useMemo(
+    () => new CompactedMonitorStateWrapper(live.compactedStateStr).uncompact(),
+    [live.compactedStateStr]
+  )
 
   if (props.unauthorized) {
     return (
@@ -59,10 +111,33 @@ export default function Home(props: Props) {
     )
   }
 
-  let state = new CompactedMonitorStateWrapper(props.compactedStateStr).uncompact()
+  if (!ready) {
+    return (
+      <>
+        <Head>
+          <title>{page.title}</title>
+          <link rel="icon" href={page.favicon || '/favicon.png'} />
+        </Head>
+        <main className={inter.className}>
+          <Header page={page} />
+          <Center style={{ minHeight: '50vh', padding: '0 16px' }}>
+            <Stack align="center" gap="xs" style={{ maxWidth: 420, textAlign: 'center' }}>
+              <IconAlertTriangle style={{ width: 56, height: 56, color: '#d97706' }} />
+              <Title order={3}>{t('Unable to load status data')}</Title>
+              <Text c="dimmed">{t('The status page is temporarily unavailable. It will retry automatically.')}</Text>
+              <Button variant="light" mt="sm" onClick={() => refresh()}>
+                {t('Try again')}
+              </Button>
+            </Stack>
+          </Center>
+          <Footer page={page} />
+        </main>
+      </>
+    )
+  }
 
   // Specify monitorId in URL hash to view a specific monitor (can be used in iframe)
-  const monitorId = window.location.hash.substring(1)
+  const monitorId = typeof window !== 'undefined' ? window.location.hash.substring(1) : ''
   if (monitorId) {
     const monitor = monitors.find((monitor) => monitor.id === monitorId)
     if (!monitor || !state) {
@@ -131,11 +206,40 @@ function readAuthHeader(req: any): string | null {
   return headers.authorization ?? headers.Authorization ?? null
 }
 
+function degradedProps(loadError: boolean): { props: Props } {
+  return {
+    props: {
+      loadError,
+      compactedStateStr: '',
+      monitors: [],
+      groups: [],
+      page: DEFAULT_PAGE_SETTINGS,
+      maintenances: [],
+      maintenanceMonitorIds: [],
+      monitorNames: {},
+    },
+  }
+}
+
 export async function getServerSideProps(context: any) {
   const env = process.env as any
-  await ensureSeeded(env)
 
-  const security = await getSecuritySettings(env)
+  let data: Awaited<ReturnType<typeof loadStatusPageData>>
+  try {
+    data = await loadStatusPageData(env)
+  } catch (err) {
+    // Never let a slow/failing D1 call bubble up as an unhandled 500 page.
+    console.error('[status] failed to load page data:', err)
+    try {
+      if (context?.res) context.res.statusCode = 503
+    } catch {
+      // ignore (edge runtime may not expose a writable response)
+    }
+    return degradedProps(true)
+  }
+
+  const { stateStr, monitors: monitorRows, maintenances, groups, page, security } = data
+
   if (security.statusPagePassword) {
     const provided = readAuthHeader(context?.req)
     if (!checkBasicAuth(provided, security.statusPagePassword)) {
@@ -153,55 +257,45 @@ export async function getServerSideProps(context: any) {
           compactedStateStr: '',
           monitors: [],
           groups: [],
-          page: { title: 'Unauthorized', links: [] },
+          page: DEFAULT_PAGE_SETTINGS,
           maintenances: [],
           maintenanceMonitorIds: [],
           monitorNames: {},
         },
       }
     }
+  } else {
+    // Public page: let the CDN keep the (client-rendered) HTML shell briefly so
+    // bursts of visitors don't all hit the edge function.
+    try {
+      context?.res?.setHeader?.('Cache-Control', 'public, max-age=0, s-maxage=15, stale-while-revalidate=30')
+    } catch {
+      // ignore
+    }
   }
 
-  // Read state as string from storage, to avoid hitting server-side cpu time limit
-  const compactedStateStr = await getFromStore(env, 'state')
-
-  const [monitorRows, groups, page, maintenances] = await Promise.all([
-    listMonitors(env, { onlyEnabled: true }),
-    getGroups(env),
-    getPageSettings(env),
-    listMaintenances(env),
-  ])
-
   const now = Math.round(Date.now() / 1000)
-  const maintenanceMonitorIds = maintenances
-    .filter((m) => deriveMaintenanceStatus(m, now) === 'INPROGRESS')
-    .flatMap((m) => m.monitorIds || [])
-
-  const monitorNames: Record<string, string> = {}
-  for (const m of monitorRows) monitorNames[m.id] = m.name
-
-  // Only present the public-safe fields to the client
-  const monitors = monitorRows.map((row) => {
-    const target = monitorRowToTarget(row)
-    return {
-      id: target.id,
-      name: target.name,
-      tooltip: target.tooltip,
-      statusPageLink: target.statusPageLink,
-      hideLatencyChart: target.hideLatencyChart,
-      groupKey: row.groupKey,
-    }
+  const monitors = monitorRows.map(toPublicMonitor)
+  const monitorNames = buildMonitorNames(monitors)
+  const maintenanceMonitorIds = computeMaintenanceMonitorIds(maintenances, now)
+  const fingerprint = computeDataFingerprint({
+    stateStr,
+    monitors: monitorRows,
+    maintenances,
+    page,
+    groups,
   })
 
   return {
     props: {
-      compactedStateStr,
+      compactedStateStr: stateStr,
       monitors,
       groups,
       page,
       maintenances,
       maintenanceMonitorIds,
       monitorNames,
+      fingerprint,
     },
   }
 }

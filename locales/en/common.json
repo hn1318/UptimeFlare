@@ -39,5 +39,10 @@
   "Backwards": "← Backwards",
   "Forward": "Forward →",
   "Other": "Other",
-  "Maintenance for": "Maintenance for {{duration}}"
+  "Maintenance for": "Maintenance for {{duration}}",
+  "Unable to load status data": "Unable to load status data",
+  "The status page is temporarily unavailable. It will retry automatically.": "The status page is temporarily unavailable. It will retry automatically.",
+  "Try again": "Try again",
+  "Something went wrong": "Something went wrong",
+  "An unexpected error occurred. Please reload the page.": "An unexpected error occurred. Please reload the page."
 }

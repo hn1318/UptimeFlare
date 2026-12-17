@@ -3,13 +3,16 @@ import '@/styles/bars.css'
 import type { AppProps } from 'next/app'
 import { MantineProvider } from '@mantine/core'
 import NoSsr from '@/components/NoSsr'
+import ErrorBoundary from '@/components/ErrorBoundary'
 import '@/util/i18n'
 
 export default function App({ Component, pageProps }: AppProps) {
   return (
     <NoSsr>
       <MantineProvider defaultColorScheme="auto">
-        <Component {...pageProps} />
+        <ErrorBoundary>
+          <Component {...pageProps} />
+        </ErrorBoundary>
       </MantineProvider>
     </NoSsr>
   )

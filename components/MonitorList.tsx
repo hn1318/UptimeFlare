@@ -1,4 +1,4 @@
-import { MonitorState, MonitorTarget } from '@/types/config'
+import { MonitorState, PublicMonitorTarget } from '@/types/config'
 import { Accordion, Badge, Box, Card, Center, Group, Text } from '@mantine/core'
 import MonitorDetail from './MonitorDetail'
 import { useEffect, useMemo, useState } from 'react'
@@ -28,7 +28,7 @@ export default function MonitorList({
   maintenanceMonitorIds,
   maintenances = [],
 }: {
-  monitors: MonitorTarget[]
+  monitors: PublicMonitorTarget[]
   state: MonitorState
   groups: GroupDef[]
   page: PageSettings
@@ -63,10 +63,10 @@ export default function MonitorList({
   }, [expandedGroups])
 
   const monitorsByGroup = useMemo(() => {
-    const map = new Map<string, MonitorTarget[]>()
+    const map = new Map<string, PublicMonitorTarget[]>()
     for (const g of orderedGroups) map.set(g.key, [])
     const known = new Set(groupKeys)
-    const ungrouped: MonitorTarget[] = []
+    const ungrouped: PublicMonitorTarget[] = []
     for (const monitor of monitors) {
       const key = monitor.groupKey
       if (key && known.has(key)) {
@@ -85,7 +85,7 @@ export default function MonitorList({
       key: string,
       name: string,
       icon: string | null,
-      groupMonitors: MonitorTarget[]
+      groupMonitors: PublicMonitorTarget[]
     ) => {
       const ids = groupMonitors.map((m) => m.id)
       const downCount = countDownCount(state, ids)

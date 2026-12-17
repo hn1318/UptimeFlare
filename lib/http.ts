@@ -105,6 +105,10 @@ export function handleApiError(err: unknown): Response {
   if (err instanceof BadRequest) {
     return json({ error: err.message }, { status: 400 })
   }
+  if (err instanceof Error && err.name === 'DataTimeoutError') {
+    console.error('API timeout:', err)
+    return json({ error: 'Request timed out, please try again', code: 'TIMEOUT' }, { status: 504 })
+  }
   const message = err instanceof Error ? err.message : String(err)
   console.error('API error:', err)
   return json({ error: message }, { status: 500 })

@@ -90,11 +90,19 @@ function buildNotificationFromConfig(): NotificationSettings {
  * Seed the database from `uptime.config.ts` when it has never been done.
  * Safe to call on every request; it exits immediately once seeded.
  */
+let seededInIsolate = false
+
 export async function ensureSeeded(env: DbEnv): Promise<void> {
+  // Once the flag has been observed as true in this isolate there is nothing
+  // left to do, so skip the settings lookup entirely on the hot path.
+  if (seededInIsolate) return
   await ensureSchema(env)
 
   const existing = await getSetting<boolean>(env, SEED_FLAG, false as any)
-  if (existing === true) return
+  if (existing === true) {
+    seededInIsolate = true
+    return
+  }
 
   // Claim the seed with a unique token so concurrent isolates cannot double seed.
   const token = `${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -245,4 +253,5 @@ export async function ensureSeeded(env: DbEnv): Promise<void> {
 
   // Mark seeding as complete (replaces the claim token).
   await setSetting(env, SEED_FLAG, true)
+  seededInIsolate = true
 }

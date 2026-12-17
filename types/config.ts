@@ -51,6 +51,16 @@ export type MonitorTarget = {
   enabled?: boolean
 }
 
+/**
+ * Public-safe subset of a monitor that is shipped to the browser. Notice that
+ * probing details (target, headers, body, expected codes...) are intentionally
+ * stripped out by `getServerSideProps` / `/api/status`.
+ */
+export type PublicMonitorTarget = Pick<
+  MonitorTarget,
+  'id' | 'name' | 'tooltip' | 'statusPageLink' | 'hideLatencyChart' | 'groupKey'
+>
+
 export type WorkerConfig<TEnv = Env> = {
   kvWriteCooldownMinutes?: number
   passwordProtection?: string

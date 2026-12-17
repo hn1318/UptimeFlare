@@ -96,13 +96,51 @@ export const SCHEMA_STATEMENTS: string[] = [
 
 let schemaPromise: Promise<void> | null = null
 
+/** Every table + index created by SCHEMA_STATEMENTS, used by the existence probe. */
+const REQUIRED_RELATIONS = [
+  'uptimeflare',
+  'monitors',
+  'settings',
+  'incidents',
+  'maintenances',
+  'admin_users',
+  'admin_sessions',
+  'audit_log',
+  'idx_monitors_group',
+  'idx_incidents_status',
+  'idx_incidents_monitor',
+  'idx_maintenances_time',
+  'idx_sessions_expires',
+  'idx_audit_created',
+]
+
 /**
  * Create all tables if they do not exist yet. Safe to call on every request:
  * after the first successful run within an isolate it resolves immediately.
+ *
+ * On a warm database this only runs a single read from sqlite_master instead of
+ * replaying every DDL statement. The DDL are writes, and a misbehaving page
+ * function that writes to D1 on each request can collide with the Worker that
+ * is writing the monitor state at the same time.
  */
 export async function ensureSchema(env: DbEnv): Promise<void> {
   if (!schemaPromise) {
     schemaPromise = (async () => {
+      let missing = true
+      try {
+        const placeholders = REQUIRED_RELATIONS.map(() => '?').join(', ')
+        const { results } = await env.UPTIMEFLARE_D1.prepare(
+          `SELECT name FROM sqlite_master WHERE type IN ('table', 'index') AND name IN (${placeholders})`
+        )
+          .bind(...REQUIRED_RELATIONS)
+          .all()
+        missing = (results?.length ?? 0) < REQUIRED_RELATIONS.length
+      } catch {
+        // sqlite_master unavailable or query failed: fall back to running the DDL.
+        missing = true
+      }
+      if (!missing) return
+
       for (const stmt of SCHEMA_STATEMENTS) {
         await env.UPTIMEFLARE_D1.prepare(stmt).run()
       }

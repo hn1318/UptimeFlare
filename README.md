@@ -36,6 +36,7 @@ New users can deploy directly, while existing users can have a simple auto migra
   - Optional password authentication (private status page)
   - JSON API for fetching realtime status data
   - Instatus-compatible `https://<your-domain>/summary.json` endpoint
+  - In-place live updates (no full page reload), friendly error/timeout pages and custom 500 page
 
 ## 👀Demo
 
@@ -172,6 +173,21 @@ How the page status is derived:
 `activeMaintenances` contains everything that is not `COMPLETED` yet, and `activeIncidents` contains every incident that is not `RESOLVED`. Maintenance status is computed from the current time, so a scheduled window turns `INPROGRESS` and then `COMPLETED` on its own.
 
 By default `summary.json` is public. Turn off **账号与系统 → 访问控制 → `summary.json` 公开** to require the same HTTP Basic credentials as the status page.
+
+## ⚡ Live data refresh & error handling
+
+The home page no longer reloads itself. After the initial server render it polls the site every 30 seconds (paused while the tab is hidden, refreshed immediately when it becomes visible again):
+
+- `GET /api/status?fp=<fingerprint>` — returns `{ "changed": false }` when nothing changed, or the full snapshot (`stateStr`, `monitors`, `maintenances`, `maintenanceMonitorIds`, `monitorNames`, `page`, `groups`, `fingerprint`) when it did. The page then re-renders the affected components in place, so scroll position and expanded groups are preserved.
+- The fingerprint covers the monitor state blob, monitors, maintenances, page settings and groups, so admin edits show up on the next poll too.
+- The endpoint honours the status-page password (HTTP Basic) and is served with `Cache-Control: no-store`.
+
+Server-side rendering is now defensive:
+
+- Each page/API loads its data with a bounded number of parallel D1 queries (settings, monitors, maintenances and the state blob) and an 8-second timeout.
+- If loading fails or times out, the page renders a friendly "Unable to load status data" screen with a retry button and starts polling automatically — instead of surfacing a bare `500 Internal Server Error`.
+- `pages/500.tsx` replaces Next.js' default unstyled 500 page, and a React error boundary catches client render errors.
+- `/api/data` returns `503` with `{ "error": "No data available yet", "code": "NO_DATA" }` while the Worker has not written any state yet.
 
 ## 🔔 Notification channels
 

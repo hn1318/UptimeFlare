@@ -226,6 +226,10 @@ async function readSettingRaw(env: DbEnv, key: string): Promise<string | null> {
 export async function getSetting<T>(env: DbEnv, key: string, fallback: T): Promise<T> {
   const raw = await readSettingRaw(env, key)
   if (raw === null) return fallback
+  return parseSettingValue(raw, fallback)
+}
+
+function parseSettingValue<T>(raw: string, fallback: T): T {
   try {
     const parsed = JSON.parse(raw)
     if (parsed === null || parsed === undefined) return fallback
@@ -243,6 +247,44 @@ export async function getSetting<T>(env: DbEnv, key: string, fallback: T): Promi
   } catch {
     return fallback
   }
+}
+
+/**
+ * Read everything the public status page needs from `settings` (page, groups,
+ * security) with a single query instead of one round trip per key.
+ */
+export async function getPublicSettings(env: DbEnv): Promise<{
+  page: PageSettings
+  groups: GroupDef[]
+  security: SecuritySettings
+}> {
+  await ensureSchema(env)
+  const { results } = await env.UPTIMEFLARE_D1.prepare(
+    `SELECT key, value FROM settings WHERE key IN (?, ?, ?)`
+  )
+    .bind(SETTING_KEYS.page, SETTING_KEYS.groups, SETTING_KEYS.security)
+    .all<{ key: string; value: string }>()
+
+  const raw = new Map<string, string>()
+  for (const row of results || []) raw.set(row.key, row.value)
+
+  const rawPage = raw.get(SETTING_KEYS.page)
+  const rawGroups = raw.get(SETTING_KEYS.groups)
+  const rawSecurity = raw.get(SETTING_KEYS.security)
+
+  const page =
+    rawPage != null ? parseSettingValue(rawPage, DEFAULT_PAGE_SETTINGS) : DEFAULT_PAGE_SETTINGS
+  const groupsRaw =
+    rawGroups != null ? parseSettingValue<GroupDef[]>(rawGroups, DEFAULT_GROUPS) : DEFAULT_GROUPS
+  const groups = [...(Array.isArray(groupsRaw) ? groupsRaw : DEFAULT_GROUPS)].sort(
+    (a, b) => a.order - b.order
+  )
+  const security =
+    rawSecurity != null
+      ? parseSettingValue(rawSecurity, DEFAULT_SECURITY_SETTINGS)
+      : DEFAULT_SECURITY_SETTINGS
+
+  return { page, groups, security }
 }
 
 export async function setSetting(env: DbEnv, key: string, value: unknown): Promise<void> {
